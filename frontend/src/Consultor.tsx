@@ -55,9 +55,9 @@ export function Empresas({ onView }: { onView: (id: string, name: string) => voi
     } catch (x) { setErr((x as Error).message); }
   }
 
-  if (!dash) return <main className="card wide">{err ? <p className="error">{err}</p> : <Loading />}</main>;
+  if (!dash) return <main className="card xwide">{err ? <p className="error">{err}</p> : <Loading />}</main>;
   return (
-    <main className="card wide">
+    <main className="card xwide">
       <h1>Empresas en la plataforma</h1>
       {dash && <div className="kpis">
         <div><b>{dash.active_companies}</b>Empresas activas</div><div><b>{dash.reviews_pending}</b>Diagnósticos por revisar</div>
@@ -70,25 +70,23 @@ export function Empresas({ onView }: { onView: (id: string, name: string) => voi
       {invite_ && <p className="banner" role="status">Este es el link para <b>{invite_.email}</b>, envíaselo tú: <code id="invite-token">{invite_.link}</code></p>}
       {err && <p role="alert" className="error">{err}</p>}
 
-      <div className="two">
-        <section className="panel">
-          <h2>Todas las empresas</h2>
-          <label>Buscar<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre o NIT" /></label>
-          <table><thead><tr><th>Empresa</th><th>Estado</th><th>Correos</th><th>Etapa</th><th>Madurez</th><th>Última actividad</th><th></th></tr></thead>
-            <tbody>{rows.map((r) => <tr key={r.id}>
-              <td>{r.name}</td>
-              <td><span className={companyStatusPill(r.status)}>{COMPANY_STATUS_LABEL[r.status] ?? r.status}</span></td>
-              <td><small>{r.user_emails ?? "—"}{r.pending_emails && <><br /><span className="muted">pendiente: {r.pending_emails}</span></>}</small></td>
-              <td>{r.stage}</td><td>{r.maturity ? `${r.maturity.level} (${r.maturity.average})` : "—"}</td><td>{r.last_activity ? fmtDate(r.last_activity) : "—"}</td>
-              <td><button className="link" onClick={() => openDetail(r.id)}>Ver detalle</button>{" · "}
-                <button className="link" onClick={() => { setViewAs(r.id); onView(r.id, r.name); }}>Ver como empresa</button></td></tr>)}</tbody></table>
-        </section>
-        {dash?.pillar_average?.length > 0 && <section className="panel">
-          <h2>Promedio por pilar</h2>
-          <PillarBars scores={dash.pillar_average.map((p: any) => ({ label: p.label, score: p.avg, low: p.low }))} />
-          <small className="muted">Empresas con diagnóstico generado ({dash.companies_with_diagnosis} de {dash.pillar_average[0]?.of ?? 0}).</small>
-        </section>}
-      </div>
+      <section className="panel">
+        <h2>Todas las empresas</h2>
+        <label>Buscar<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre o NIT" /></label>
+        <table><thead><tr><th>Empresa</th><th>Estado</th><th>Correos</th><th>Etapa</th><th>Madurez</th><th>Última actividad</th><th></th></tr></thead>
+          <tbody>{rows.map((r) => <tr key={r.id}>
+            <td>{r.name}</td>
+            <td><span className={companyStatusPill(r.status)}>{COMPANY_STATUS_LABEL[r.status] ?? r.status}</span></td>
+            <td style={{ maxWidth: 240, whiteSpace: "normal" }}><small>{r.user_emails ?? "—"}{r.pending_emails && <><br /><span className="muted">pendiente: {r.pending_emails}</span></>}</small></td>
+            <td>{r.stage}</td><td>{r.maturity ? `${r.maturity.level} (${r.maturity.average})` : "—"}</td><td>{r.last_activity ? fmtDate(r.last_activity) : "—"}</td>
+            <td style={{ whiteSpace: "nowrap" }}><button className="link" onClick={() => openDetail(r.id)}>Ver detalle</button>{" · "}
+              <button className="link" onClick={() => { setViewAs(r.id); onView(r.id, r.name); }}>Ver como empresa</button></td></tr>)}</tbody></table>
+      </section>
+      {dash?.pillar_average?.length > 0 && <section className="panel">
+        <h2>Promedio por pilar</h2>
+        <PillarBars scores={dash.pillar_average.map((p: any) => ({ label: p.label, score: p.avg, low: p.low }))} />
+        <small className="muted">Empresas con diagnóstico generado ({dash.companies_with_diagnosis} de {dash.pillar_average[0]?.of ?? 0}).</small>
+      </section>}
 
       {detailId && (
         <section className="panel">
