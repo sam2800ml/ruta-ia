@@ -2,6 +2,9 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { fmtDate, http, setViewAs } from "./api";
 import { Evidence, kindLabel, Loading, PillarBars } from "./ui";
 
+const COMPANY_STATUS_LABEL: Record<string, string> = { invited: "Invitada", active: "Activa", disabled: "Desactivada" };
+const companyStatusPill = (status: string) => `pill ${status === "active" ? "processed" : status === "disabled" ? "error" : ""}`;
+
 export function Empresas({ onView }: { onView: (id: string, name: string) => void }) {
   const [dash, setDash] = useState<any>(null);
   const [rows, setRows] = useState<any[]>([]);
@@ -9,14 +12,49 @@ export function Empresas({ onView }: { onView: (id: string, name: string) => voi
   const [f, setF] = useState({ name: "", nit: "", admin_email: "" });
   const [invite_, setInvite] = useState<{ link: string; email: string } | null>(null);
   const [err, setErr] = useState("");
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<any>(null);
+  const [newEmail, setNewEmail] = useState("");
+  const [genLink, setGenLink] = useState<{ label: string; link: string } | null>(null);
+
   const load = useCallback(async () => {
     setDash(await http("GET", "/admin/dashboard")); setRows(await http("GET", `/admin/companies?q=${encodeURIComponent(q)}`));
   }, [q]);
   useEffect(() => { load().catch((e) => setErr(e.message)); }, [load]);
+
   async function invite(e: FormEvent) {
     e.preventDefault();
     try { setErr(""); const r = await http("POST", "/companies", { ...f, nit: f.nit || null }); setInvite({ link: r.link, email: r.email }); setF({ name: "", nit: "", admin_email: "" }); load(); } catch (x) { setErr((x as Error).message); }
   }
+
+  async function openDetail(id: string) {
+    setDetailId(id); setDetail(null); setGenLink(null); setNewEmail(""); setErr("");
+    try { setDetail(await http("GET", `/companies/${id}/detail`)); } catch (x) { setErr((x as Error).message); }
+  }
+  function closeDetail() { setDetailId(null); setDetail(null); setGenLink(null); setNewEmail(""); }
+
+  async function addPerson(e: FormEvent) {
+    e.preventDefault();
+    try {
+      setErr(""); const r = await http("POST", `/companies/${detailId}/invitations`, { email: newEmail });
+      setGenLink({ label: r.email, link: r.link }); setNewEmail("");
+      setDetail(await http("GET", `/companies/${detailId}/detail`));
+    } catch (x) { setErr((x as Error).message); }
+  }
+
+  async function resetFor(userId: string, email: string) {
+    try { setErr(""); const r = await http("POST", `/companies/${detailId}/users/${userId}/reset-link`); setGenLink({ label: email, link: r.link }); }
+    catch (x) { setErr((x as Error).message); }
+  }
+
+  async function toggleStatus() {
+    const next = detail.profile.status === "disabled" ? "active" : "disabled";
+    try {
+      setErr(""); await http("POST", `/companies/${detailId}/status`, { status: next });
+      setDetail(await http("GET", `/companies/${detailId}/detail`)); load();
+    } catch (x) { setErr((x as Error).message); }
+  }
+
   if (!dash) return <main className="card wide">{err ? <p className="error">{err}</p> : <Loading />}</main>;
   return (
     <main className="card wide">
@@ -36,9 +74,14 @@ export function Empresas({ onView }: { onView: (id: string, name: string) => voi
         <section className="panel">
           <h2>Todas las empresas</h2>
           <label>Buscar<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre o NIT" /></label>
-          <table><thead><tr><th>Empresa</th><th>Sector</th><th>Etapa</th><th>Madurez</th><th>Avance</th><th>Última actividad</th><th></th></tr></thead>
-            <tbody>{rows.map((r) => <tr key={r.id}><td>{r.name}</td><td>{r.sector ?? "—"}</td><td>{r.stage}</td><td>{r.maturity ? `${r.maturity.level} (${r.maturity.average})` : "—"}</td><td>{r.progress}</td><td>{r.last_activity ? fmtDate(r.last_activity) : "—"}</td>
-              <td><button className="link" onClick={() => { setViewAs(r.id); onView(r.id, r.name); }}>Ver como empresa</button></td></tr>)}</tbody></table>
+          <table><thead><tr><th>Empresa</th><th>Estado</th><th>Correos</th><th>Etapa</th><th>Madurez</th><th>Última actividad</th><th></th></tr></thead>
+            <tbody>{rows.map((r) => <tr key={r.id}>
+              <td>{r.name}</td>
+              <td><span className={companyStatusPill(r.status)}>{COMPANY_STATUS_LABEL[r.status] ?? r.status}</span></td>
+              <td><small>{r.user_emails ?? "—"}{r.pending_emails && <><br /><span className="muted">pendiente: {r.pending_emails}</span></>}</small></td>
+              <td>{r.stage}</td><td>{r.maturity ? `${r.maturity.level} (${r.maturity.average})` : "—"}</td><td>{r.last_activity ? fmtDate(r.last_activity) : "—"}</td>
+              <td><button className="link" onClick={() => openDetail(r.id)}>Ver detalle</button>{" · "}
+                <button className="link" onClick={() => { setViewAs(r.id); onView(r.id, r.name); }}>Ver como empresa</button></td></tr>)}</tbody></table>
         </section>
         {dash?.pillar_average?.length > 0 && <section className="panel">
           <h2>Promedio por pilar</h2>
@@ -46,6 +89,35 @@ export function Empresas({ onView }: { onView: (id: string, name: string) => voi
           <small className="muted">Empresas con diagnóstico generado ({dash.companies_with_diagnosis} de {dash.pillar_average[0]?.of ?? 0}).</small>
         </section>}
       </div>
+
+      {detailId && (
+        <section className="panel">
+          <div className="head2"><h2>{detail?.profile?.name ?? "Cargando…"}</h2><button className="secondary" onClick={closeDetail}>Cerrar</button></div>
+          {detail && <>
+            <p className="muted">NIT {detail.profile.nit ?? "—"} · {detail.profile.sector ?? "sin sector"} · creada {fmtDate(detail.profile.created_at)}</p>
+            <p>Estado: <span className={companyStatusPill(detail.profile.status)}>{COMPANY_STATUS_LABEL[detail.profile.status]}</span>{" "}
+              <button className="secondary" onClick={toggleStatus}>{detail.profile.status === "disabled" ? "Reactivar" : "Desactivar"}</button></p>
+            {detail.profile.status === "disabled" && <p className="muted">Mientras esté desactivada, nadie de esta empresa puede iniciar sesión. Nada de sus datos se borra.</p>}
+
+            <h3>Personas con cuenta</h3>
+            <table><thead><tr><th>Correo</th><th>Rol</th><th>Desde</th><th></th></tr></thead>
+              <tbody>{detail.users.map((u: any) => <tr key={u.id}><td>{u.email}</td><td>{u.role}</td><td>{fmtDate(u.created_at)}</td>
+                <td><button className="link" onClick={() => resetFor(u.id, u.email)}>Restablecer contraseña</button></td></tr>)}
+                {detail.users.length === 0 && <tr><td colSpan={4} className="muted">Nadie ha creado su cuenta todavía.</td></tr>}</tbody></table>
+
+            <h3>Invitaciones</h3>
+            <table><thead><tr><th>Correo</th><th>Enviada</th><th>Vence</th><th>Estado</th></tr></thead>
+              <tbody>{detail.invitations.map((i: any) => <tr key={i.id}><td>{i.email}</td><td>{fmtDate(i.created_at)}</td><td>{fmtDate(i.expires_at)}</td><td>{i.status}</td></tr>)}
+                {detail.invitations.length === 0 && <tr><td colSpan={4} className="muted">Sin invitaciones.</td></tr>}</tbody></table>
+
+            <form onSubmit={addPerson} className="grid">
+              <label>Invitar a otra persona (correo)<input required type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} /></label>
+              <div><button type="submit">Generar enlace de invitación</button></div>
+            </form>
+            {genLink && <p className="banner" role="status">Este es el link para <b>{genLink.label}</b>, envíaselo tú: <code>{genLink.link}</code></p>}
+          </>}
+        </section>
+      )}
     </main>
   );
 }

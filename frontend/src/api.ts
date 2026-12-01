@@ -38,12 +38,20 @@ export async function http<T = any>(method: string, path: string, body?: unknown
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
   else if (body !== undefined) { headers.set("Content-Type", "application/json"); payload = JSON.stringify(body); }
-  const r = await fetch(`${API_BASE}${path}`, { method, headers, body: payload });
-  if (!r.ok) {
-    const d = await r.json().catch(() => ({}));
-    throw new Error(typeof d.detail === "string" ? d.detail : "Algo salió mal.");
+  let r: Response;
+  try {
+    r = await fetch(`${API_BASE}${path}`, { method, headers, body: payload });
+  } catch {
+    throw new Error("No se pudo conectar con el servidor. Revisa tu conexión a internet e intenta de nuevo.");
   }
+  if (!r.ok) throw new Error(await errorDetail(r));
   return r.json();
+}
+
+async function errorDetail(r: Response): Promise<string> {
+  const d = await r.json().catch(() => null);
+  if (d && typeof d.detail === "string") return d.detail;
+  return `El servidor respondió con un error (${r.status}). Intenta de nuevo en un momento.`;
 }
 
 export async function download(path: string, filename: string) {
@@ -56,8 +64,13 @@ export async function download(path: string, filename: string) {
   const headers = new Headers();
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (viewAs) headers.set("X-View-As-Company", viewAs);
-  const r = await fetch(`${API_BASE}${path}`, { headers });
-  if (!r.ok) throw new Error("No se pudo descargar");
+  let r: Response;
+  try {
+    r = await fetch(`${API_BASE}${path}`, { headers });
+  } catch {
+    throw new Error("No se pudo conectar con el servidor. Revisa tu conexión a internet e intenta de nuevo.");
+  }
+  if (!r.ok) throw new Error(await errorDetail(r));
   const url = URL.createObjectURL(await r.blob());
   const a = document.createElement("a"); a.href = url; a.download = filename; a.click(); URL.revokeObjectURL(url);
 }

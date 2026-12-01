@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     jwt_minutes: int = 60
     invitation_days: int = 7
     survey_link_days: int = 14
+    password_reset_hours: int = 24
     storage_dir: str = "storage"
     max_upload_mb: int = 25
     inline_jobs: bool = False  # pruebas: True

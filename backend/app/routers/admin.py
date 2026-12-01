@@ -50,16 +50,19 @@ def companies(q: str | None = None, ctx: Ctx = Depends(require_consultant)):
         exists (select 1 from report r where r.company_id = c.id and r.status='published') as has_report,
         exists (select 1 from strategy st where st.company_id = c.id and st.status='closed') as has_strategy,
         exists (select 1 from use_case u where u.company_id = c.id and u.status <> 'proposed') as has_cases,
-        (select max(at) from audit_log a where a.company_id = c.id) as last_activity
+        (select max(at) from audit_log a where a.company_id = c.id) as last_activity,
+        (select string_agg(distinct email, ', ') from app_user where company_id = c.id) as user_emails,
+        (select string_agg(distinct email, ', ') from invitation where company_id = c.id and accepted_at is null) as pending_emails
       from company c where (cast(:q as text) is null or c.name ilike '%'||cast(:q as text)||'%' or c.nit ilike '%'||cast(:q as text)||'%') order by c.name"""), {"q": q}).mappings().all()
     out = []
     for r in rows:
         stage = ("Casos de uso" if r["has_cases"] else "Estrategia" if r["has_strategy"] else "Informe" if r["has_report"]
                  else "Diagnóstico" if r["has_surveys"] else "Documentos" if r["has_docs"] else "Invitada" if r["status"] == "invited" else "Inicio")
         progress = sum([r["has_docs"], r["has_report"], r["has_strategy"], r["has_cases"]])
-        out.append({"id": str(r["id"]), "name": r["name"], "nit": r["nit"], "sector": r["sector"], "stage": stage,
+        out.append({"id": str(r["id"]), "name": r["name"], "nit": r["nit"], "sector": r["sector"], "stage": stage, "status": r["status"],
                     "maturity": {"level": r["level"], "average": float(r["average"])} if r["level"] else None,
-                    "progress": f"{progress} de 4", "last_activity": r["last_activity"]})
+                    "progress": f"{progress} de 4", "last_activity": r["last_activity"],
+                    "user_emails": r["user_emails"], "pending_emails": r["pending_emails"]})
     return out
 
 

@@ -10,6 +10,7 @@ import Estrategia from "./Estrategia";
 import Casos from "./Casos";
 import Survey from "./Survey";
 import Invitation from "./Invitation";
+import ResetPassword from "./ResetPassword";
 import { Analitica, Banco, Empresas, Metodologia, Revision } from "./Consultor";
 import "./styles.css";
 
@@ -58,8 +59,10 @@ function App() {
   if (!DEMO) {
     const survey = new URLSearchParams(location.search).get("encuesta");
     const inv = new URLSearchParams(location.search).get("invitacion");
+    const reset = new URLSearchParams(location.search).get("reset");
     if (survey) return <Survey token={survey} />;
     if (inv && !auth) return <Invitation token={inv} onDone={() => setAuth(true)} />;
+    if (reset && !auth) return <ResetPassword token={reset} onDone={() => setAuth(true)} />;
   }
   if (!auth) return <Login onDone={() => setAuth(true)} />;
 
